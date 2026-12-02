@@ -1,0 +1,9 @@
+{
+ "python": "3.13.18",
+ "machine": "x86_64",
+ "processor": "x86_64",
+ "cpu_count": 2,
+ "pqcrypto": "1.0.0",
+ "vyper": "0.4.3",
+ "py-evm": "0.12.1b1"
+}
