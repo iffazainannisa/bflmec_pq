@@ -1,0 +1,21 @@
+{
+  "name": "hardhat_gas",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "gas": "hardhat run scripts/measure-gas.ts",
+    "gas:osaka": "hardhat run scripts/measure-gas-osaka.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-viem": "^3.1.0",
+    "hardhat": "^3.24.0",
+    "solc": "^0.8.30",
+    "viem": "^2.58.8"
+  }
+}

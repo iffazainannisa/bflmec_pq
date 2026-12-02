@@ -26,6 +26,14 @@ jupyter notebook FAIR-BFL+_PQctx.ipynb                     # full FL experiment 
 Only updates submitted in an aggregation round enter FedAvg (unchanged from the original notebook),
 so attacks in other rounds are counted in the detection tables but do not affect accuracy.
 
+## v3: accuracy settings
+Accuracy is set by how many FedAvg steps happen, not by the signature scheme. With the original
+`ROUND = 10, internal = 15` there are only 3 FedAvg steps (rounds 3, 6, 9) → ≈0.60.
+`results/accuracy_sweep_cpu/accuracy_sweep_summary.csv` (CPU, seed 0, `auth_mode='none'`):
+`internal = 10` aggregates every round (≈0.88 after 10 rounds, ≈0.94 after 30, ≈0.96 after 50).
+`ACCUMULATE_UPDATES = True` (default False) keeps updates of non-aggregation rounds until the next
+FedAvg (30 updates per step instead of 10); with 3 FedAvg steps the gain is small (0.60 → 0.63).
+
 ## Reading the numbers
 * **Gas** is the cost *if* the ledger were an Ethereum-compatible chain (local py-evm, Prague rules, which include
   the EIP-7623 calldata floor). BFL-MEC's own Python PoW chain has no gas. Signatures are verified **off-chain**

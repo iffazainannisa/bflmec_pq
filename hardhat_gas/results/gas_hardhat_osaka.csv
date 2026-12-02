@@ -1,0 +1,7 @@
+scheme,pk_B,sig_B,tool,hardfork,gas_register_pk,gas_anchor_sig_in_log,gas_anchor_sig_in_storage
+ML-DSA-44,1312,2420,hardhat-edr+solcjs,osaka,975713,122310,1793280
+ML-DSA-65,1952,3309,hardhat-edr+solcjs,osaka,1429629,157820,2428676
+ML-DSA-87,2592,4627,hardhat-edr+solcjs,osaka,1883533,210240,3359217
+SLH-DSA-SHA2-128f,32,17088,hardhat-edr+solcjs,osaka,67929,707410,12188103
+no_signature (hash only),0,0,hardhat-edr+solcjs,osaka,0,48773,48790
+ECDSA secp256k1 (reference),33,65,hardhat-edr+solcjs,osaka,90213,50747,136447

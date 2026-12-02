@@ -1,0 +1,7 @@
+scheme,gas_register_pk_pyevm_vyper,gas_anchor_sig_in_log_pyevm_vyper,gas_anchor_sig_in_storage_pyevm_vyper,gas_register_pk_hardhat_solidity,gas_anchor_sig_in_log_hardhat_solidity,gas_anchor_sig_in_storage_hardhat_solidity,gas_register_pk_diff_pct,gas_anchor_sig_in_log_diff_pct,gas_anchor_sig_in_storage_diff_pct
+ML-DSA-44,973998,122280,1790829,975713,122310,1793292,0.18,0.02,0.14
+ML-DSA-65,1427423,157940,2425651,1429629,157820,2428676,0.15,-0.08,0.12
+ML-DSA-87,1880944,210690,3355414,1883533,210240,3359229,0.14,-0.21,0.11
+SLH-DSA-SHA2-128f,67107,707530,12175678,67929,707410,12188103,1.22,-0.02,0.1
+no_signature (hash only),0,50511,48113,0,48785,48790,,-3.42,1.41
+ECDSA secp256k1 (reference),89409,52492,135651,90213,50747,136447,0.9,-3.32,0.59

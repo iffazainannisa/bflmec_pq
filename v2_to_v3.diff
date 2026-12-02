@@ -1,0 +1,74 @@
+--- a/FAIR-BFL+_PQctx.ipynb#cell2
++++ b/FAIR-BFL+_PQctx.ipynb#cell2
+@@ -57,4 +57,10 @@
+ LATE_PROB_B = 0.3
+ RUN_EXP_C = True           # v2 Exp C: accuracy vs. attack probability
+ ATTACK_PROB_GRID = [0.0, 0.1, 0.3, 0.5]
+-ATTACK_MODES_C = ['legacy', 'hash_only', 'proposed']+ATTACK_MODES_C = ['legacy', 'hash_only', 'proposed']
++
++# --- v3 addition ---
++# The original notebook empties the miners at the start of every round, so only the updates of the
++# aggregation round itself (rounds 3, 6, 9 with internal=15) reach FedAvg; the rest are discarded.
++# True keeps them until the next aggregation (FedAvg over all updates trained on the same global model).
++ACCUMULATE_UPDATES = False   # False = original behaviour (keeps v1/v2 results comparable)--- a/FAIR-BFL+_PQctx.ipynb#cell5
++++ b/FAIR-BFL+_PQctx.ipynb#cell5
+@@ -13,7 +13,8 @@
+ 
+ 
+ def run_experiment(scheme_name, auth_mode, attack_prob, rounds=ROUND, tau=TAU,
+-                   pow_mode=POW_MODE, seed=SEED, late_prob=LATE_PROB, max_delay=MAX_DELAY):
++                   pow_mode=POW_MODE, seed=SEED, late_prob=LATE_PROB, max_delay=MAX_DELAY,
++                   accumulate=ACCUMULATE_UPDATES):
+     torch.manual_seed(seed); np.random.seed(seed); random.seed(seed)
+     atk_rng = random.Random(seed + 1)               # attacks do not consume the training RNG
+     # v2 ASYNC: own RNG so lateness never changes the training or attack random streams
+@@ -73,8 +74,10 @@
+         verifier.set_global(i, ghash)
+         order = np.random.permutation(NUM_WORKER)
+         clients_in_comm = ['client{}'.format(c) for c in order[0:num_in_comm]]
+-        parameters = {f'miner{m}': None for m in range(NUM_MINER)}
+-        n_aggregated = 0
++        # v3: reset every round (original) unless updates are accumulated until the next aggregation
++        if not accumulate or i == 1:
++            parameters = {f'miner{m}': None for m in range(NUM_MINER)}
++            n_aggregated = 0
+ 
+         def aggregate(params):
+             nonlocal n_aggregated
+@@ -182,6 +185,10 @@
+             txs = pending_records + [to_json_dict(global_parameters)]
+             block, pow_s, block_bytes = bc.forge(txs, pow_mode)
+             n_records = len(pending_records); pending_records = []
++            n_used = n_aggregated
++            if accumulate:   # v3: open a new accumulation window after each aggregation
++                parameters = {f'miner{m}': None for m in range(NUM_MINER)}
++                n_aggregated = 0
+ 
+             with torch.no_grad():
+                 net.load_state_dict(global_parameters, strict=True)
+@@ -191,7 +198,7 @@
+                     preds = torch.argmax(net(data), dim=1)
+                     sum_accu += (preds == label).float().mean(); num += 1
+                 acc = (sum_accu / num).item()
+-            agg_rows.append({'round': i, 'acc': acc, 'n_aggregated': n_aggregated,
++            agg_rows.append({'round': i, 'acc': acc, 'n_aggregated': n_used,  # v3: count before reset
+                              'records_in_block': n_records, 'block_bytes': block_bytes,
+                              'pow_s': pow_s, 'cost_time': time() - begin,
+                              'cpu_cost_time': process_time() - cpu_begin,
+@@ -199,13 +206,14 @@
+                              # v2: PoW attempts are geometric; report the expectation 16^d / measured hash rate
+                              'pow_attempts': block['nonce'] + 1,
+                              'expected_pow_s': pow_s / (block['nonce'] + 1) * 16 ** MINING_DIFFICULTY})
+-            print(f'  round {i}: acc={acc:.4f} aggregated={n_aggregated} block={block_bytes/1024:.1f} KB pow={pow_s:.2f}s')
++            print(f'  round {i}: acc={acc:.4f} aggregated={n_used} block={block_bytes/1024:.1f} KB pow={pow_s:.2f}s')
+ 
+     meta = {'scheme': scheme_name, 'auth_mode': auth_mode, 'attack_prob': attack_prob,
+             'tau': tau, 'pow_mode': pow_mode, 'seed': seed,
+             # v2: async settings and memory cost; late updates still queued at the end are lost
+             'late_prob': late_prob, 'max_delay': max_delay,
+-            'late_undelivered': len(late_queue), 'replay_cache_max': replay_cache_max}
++            'late_undelivered': len(late_queue), 'replay_cache_max': replay_cache_max,
++            'accumulate': accumulate, 'internal': internal, 'rounds': rounds}  # v3: record the setting
+     sub_df = pd.DataFrame(sub_rows).assign(**meta)
+     agg_df = pd.DataFrame(agg_rows).assign(**meta)
+     return sub_df, agg_df
