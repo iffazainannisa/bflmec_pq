@@ -1,0 +1,286 @@
+--- a/FAIR-BFL+_PQctx.ipynb#cell0
++++ b/FAIR-BFL+_PQctx.ipynb#cell0
+@@ -9,6 +9,7 @@
+   no context; PQS-BFL style), `none` (no signature).
+ * Attack injection: `tamper`, `impersonation`, `replay`, `replay_relabel`.
+ * Overhead logging: digest/sign/verify time, signature and block size, PoW time, EVM gas (last cell).
++* **v2:** impersonation targets an idle client (rejection comes from the signature, not the replay cache); late honest updates (`LATE_PROB`, `MAX_DELAY`) to exercise the staleness window; warm-up run; several seeds; expected PoW time; Exp B (`TAU` sweep) and Exp C (accuracy under attack). v2 writes to `results_pqctx_v2/`.
+ 
+ `POW_MODE`: `original` reproduces the original order (PoW before the block's transactions are added, so the
+ nonce does not commit to the content); `tx_root` (default) mines over a SHA-256 root of the block's transactions;
+--- a/FAIR-BFL+_PQctx.ipynb#cell2
++++ b/FAIR-BFL+_PQctx.ipynb#cell2
+@@ -30,7 +30,7 @@
+ SEED = 0
+ TAU = 2                    # accepted staleness: current_round - TAU <= r <= current_round
+ POW_MODE = 'tx_root'       # 'original' | 'tx_root' | 'full_str'
+-RESULTS_DIR = './results_pqctx'
++RESULTS_DIR = './results_pqctx_v2'  # v2: separate folder, v1 results in ./results_pqctx are kept
+ ATTACKS = ['tamper', 'impersonation', 'replay', 'replay_relabel']
+ ATTACK_PROB = 0.3          # probability that an honest submission is followed by an attack
+ REPLAY_BUFFER = 30         # how many past honest submissions an attacker can replay
+@@ -45,4 +45,16 @@
+     ('ML-DSA-44', 'legacy', ATTACK_PROB),
+     ('ML-DSA-44', 'hash_only', ATTACK_PROB),
+     ('ML-DSA-44', 'proposed', ATTACK_PROB),
+-]+]
++
++# --- v2 additions ---
++SEEDS = [0, 1, 2]          # v2: every configuration is repeated per seed (report mean ± std)
++WARMUP = True              # v2: one discarded run so CUDA/cuDNN start-up is not charged to the first config
++LATE_PROB = 0.0            # v2: prob. an honest update arrives late (0.0 = v1 behaviour for the main GRID)
++MAX_DELAY = 3              # v2: late updates arrive 1..MAX_DELAY rounds after they were trained
++RUN_EXP_B = True           # v2 Exp B: staleness-window sweep (proposed, ML-DSA-44)
++TAU_GRID = [0, 1, 2, 3]
++LATE_PROB_B = 0.3
++RUN_EXP_C = True           # v2 Exp C: accuracy vs. attack probability
++ATTACK_PROB_GRID = [0.0, 0.1, 0.3, 0.5]
++ATTACK_MODES_C = ['legacy', 'hash_only', 'proposed']--- a/FAIR-BFL+_PQctx.ipynb#cell5
++++ b/FAIR-BFL+_PQctx.ipynb#cell5
+@@ -13,9 +13,13 @@
+ 
+ 
+ def run_experiment(scheme_name, auth_mode, attack_prob, rounds=ROUND, tau=TAU,
+-                   pow_mode=POW_MODE, seed=SEED):
++                   pow_mode=POW_MODE, seed=SEED, late_prob=LATE_PROB, max_delay=MAX_DELAY):
+     torch.manual_seed(seed); np.random.seed(seed); random.seed(seed)
+     atk_rng = random.Random(seed + 1)               # attacks do not consume the training RNG
++    # v2 ASYNC: own RNG so lateness never changes the training or attack random streams
++    late_rng = random.Random(seed + 2)
++    late_queue = []                                 # (arrival_round, client, trained_round, sent, payload, label, meta, local)
++    replay_cache_max = 0
+ 
+     net = Mnist_2NN() if model_name == 'mnist_2nn' else Mnist_CNN()
+     if torch.cuda.device_count() > 1:
+@@ -82,6 +86,17 @@
+                     parameters[mi][k] = parameters[mi][k] + params[k]
+             n_aggregated += 1
+ 
++        # v2 ASYNC: late submissions arriving in this round are verified against the CURRENT round i
++        arrived = [x for x in late_queue if x[0] == i]
++        late_queue = [x for x in late_queue if x[0] != i]
++        for _, cid, r0, sent_l, payload_l, label_l, meta_l, local_l in arrived:
++            ok, rec = submit(cid, sent_l, payload_l, label_l, cid, i)
++            sub_rows[-1].update(meta_l, trained_round=r0, delay=i - r0)
++            if ok:
++                aggregate(sent_l); pending_records.append(rec)
++            if label_l != 'tamper':
++                replay_buf.append((cid, r0, local_l, payload_l))
++
+         for client in tqdm(clients_in_comm, desc=f'{scheme_name}/{auth_mode}/p={attack_prob} r{i}', leave=False):
+             local_parameters = myClients.clients_set[client].localUpdate(
+                 data_ts, epoch, batchsize, net, loss_func, opti, global_parameters)
+@@ -106,26 +121,37 @@
+             if attack_prob > 0 and atk_rng.random() < attack_prob:
+                 attack = atk_rng.choice(ATTACKS)
+             sent = poison(local, 'hidden_tamper') if attack == 'tamper' else local
+-            ok, rec = submit(client, sent, payload, 'tamper' if attack == 'tamper' else 'honest', client, i)
+-            sub_rows[-1].update(sign_ms=sign_ms, digest_ms=digest_ms, sig_B=sig_len)
+-            if ok:
+-                aggregate(sent); pending_records.append(rec)
+-            if attack != 'tamper':
+-                replay_buf.append((client, i, local, payload))
++            # v2 ASYNC: with prob. late_prob this submission reaches the edge node 1..max_delay rounds later
++            delay = late_rng.randint(1, max_delay) if (late_prob > 0 and late_rng.random() < late_prob) else 0
++            if delay:
++                label = 'tamper' if attack == 'tamper' else 'honest_late'
++                late_queue.append((i + delay, client, i, sent, payload, label,
++                                   dict(sign_ms=sign_ms, digest_ms=digest_ms, sig_B=sig_len), local))
++            else:
++                ok, rec = submit(client, sent, payload, 'tamper' if attack == 'tamper' else 'honest', client, i)
++                sub_rows[-1].update(sign_ms=sign_ms, digest_ms=digest_ms, sig_B=sig_len)
++                if ok:
++                    aggregate(sent); pending_records.append(rec)
++                if attack != 'tamper':
++                    replay_buf.append((client, i, local, payload))
+ 
+             # ---- extra malicious submissions ----
+             if attack == 'impersonation':
+-                mal = atk_rng.choice([c for c in sks if c != client])   # registered insider
++                # v2 FIX: the victim is a registered client that is idle this round, so the forged
++                # update cannot be stopped by the replay cache and must fail the signature check.
++                idle = [c for c in sks if c not in clients_in_comm] or [c for c in sks if c != client]
++                victim = atk_rng.choice(idle)
++                mal = client                                         # the current client is the insider
+                 bad = poison(local, 'sign_flip')
+                 if auth_mode == 'proposed':
+-                    p2 = sign_update(scheme, sks[mal], client, i, ghash, bad)
++                    p2 = sign_update(scheme, sks[mal], victim, i, ghash, bad)
+                 elif auth_mode == 'hash_only':
+                     d2 = state_digest(bad); p2 = (d2, scheme.sign(sks[mal], d2))
+                 elif auth_mode == 'legacy':
+                     p2 = legacy.sign(bad)                            # shared key
+                 else:
+                     p2 = None
+-                ok, rec = submit(client, bad, p2, 'impersonation', mal, i)
++                ok, rec = submit(victim, bad, p2, 'impersonation', mal, i)  # v2: claimed id = idle victim
+                 if ok:
+                     aggregate(bad); pending_records.append(rec)
+             elif attack in ('replay', 'replay_relabel') and len(replay_buf) > 1:
+@@ -136,6 +162,8 @@
+                 sub_rows[-1]['replayed_round'] = old_r
+                 if ok:
+                     aggregate(old_params); pending_records.append(rec)
++
++        replay_cache_max = max(replay_cache_max, len(verifier.accepted))  # v2: memory cost of TAU
+ 
+         # ---- edge-node aggregation (same trigger as the original notebook) ----
+         if (num_in_comm * i) % internal == 0 and n_aggregated > 0:
+@@ -167,11 +195,17 @@
+                              'records_in_block': n_records, 'block_bytes': block_bytes,
+                              'pow_s': pow_s, 'cost_time': time() - begin,
+                              'cpu_cost_time': process_time() - cpu_begin,
+-                             'total_time': time() - t_start, 'genesis_bytes': genesis_bytes})
++                             'total_time': time() - t_start, 'genesis_bytes': genesis_bytes,
++                             # v2: PoW attempts are geometric; report the expectation 16^d / measured hash rate
++                             'pow_attempts': block['nonce'] + 1,
++                             'expected_pow_s': pow_s / (block['nonce'] + 1) * 16 ** MINING_DIFFICULTY})
+             print(f'  round {i}: acc={acc:.4f} aggregated={n_aggregated} block={block_bytes/1024:.1f} KB pow={pow_s:.2f}s')
+ 
+     meta = {'scheme': scheme_name, 'auth_mode': auth_mode, 'attack_prob': attack_prob,
+-            'tau': tau, 'pow_mode': pow_mode, 'seed': seed}
++            'tau': tau, 'pow_mode': pow_mode, 'seed': seed,
++            # v2: async settings and memory cost; late updates still queued at the end are lost
++            'late_prob': late_prob, 'max_delay': max_delay,
++            'late_undelivered': len(late_queue), 'replay_cache_max': replay_cache_max}
+     sub_df = pd.DataFrame(sub_rows).assign(**meta)
+     agg_df = pd.DataFrame(agg_rows).assign(**meta)
+     return sub_df, agg_df--- a/FAIR-BFL+_PQctx.ipynb#cell6
++++ b/FAIR-BFL+_PQctx.ipynb#cell6
+@@ -1,9 +1,31 @@
+-all_sub, all_agg = [], []
+-for scheme_name, auth_mode, p in GRID:
+-    print(f'=== {scheme_name} | {auth_mode} | attack_prob={p}')
+-    s, a = run_experiment(scheme_name, auth_mode, p)
+-    all_sub.append(s); all_agg.append(a)
+-sub_df = pd.concat(all_sub, ignore_index=True)
+-agg_df = pd.concat(all_agg, ignore_index=True)
+-sub_df.to_csv(os.path.join(RESULTS_DIR, 'submissions.csv'), index=False)
+-agg_df.to_csv(os.path.join(RESULTS_DIR, 'aggregations.csv'), index=False)+# v2: warm-up run (discarded) so GPU/CUDA initialisation is not charged to the first configuration
++if WARMUP:
++    run_experiment('ML-DSA-44', 'none', 0.0, rounds=3)
++
++
++def run_grid(configs, name):
++    """v2: run (scheme, auth_mode, attack_prob, kwargs) for every seed and save to RESULTS_DIR."""
++    subs, aggs = [], []
++    for seed in SEEDS:
++        for scheme_name, auth_mode, p, kw in configs:
++            print(f'=== [{name}] seed={seed} | {scheme_name} | {auth_mode} | attack_prob={p} | {kw}')
++            s, a = run_experiment(scheme_name, auth_mode, p, seed=seed, **kw)
++            subs.append(s); aggs.append(a)
++    s_df = pd.concat(subs, ignore_index=True)
++    a_df = pd.concat(aggs, ignore_index=True)
++    s_df.to_csv(os.path.join(RESULTS_DIR, f'{name}_submissions.csv'), index=False)
++    a_df.to_csv(os.path.join(RESULTS_DIR, f'{name}_aggregations.csv'), index=False)
++    return s_df, a_df
++
++
++# Exp A: detection + overhead (v1 GRID, now over SEEDS)
++sub_df, agg_df = run_grid([(s, m, p, {}) for s, m, p in GRID], 'expA')
++
++# Exp B: staleness window TAU with late honest updates and attacks (proposed, ML-DSA-44)
++if RUN_EXP_B:
++    subB, aggB = run_grid([('ML-DSA-44', 'proposed', ATTACK_PROB, {'tau': t, 'late_prob': LATE_PROB_B})
++                           for t in TAU_GRID], 'expB')
++
++# Exp C: accuracy vs. attack probability
++if RUN_EXP_C:
++    subC, aggC = run_grid([('ML-DSA-44', m, p, {}) for m in ATTACK_MODES_C for p in ATTACK_PROB_GRID], 'expC')
+--- a/FAIR-BFL+_PQctx.ipynb#cell7
++++ b/FAIR-BFL+_PQctx.ipynb#cell7
+@@ -2,20 +2,75 @@
+ detection = (sub_df[sub_df.attack_prob > 0]
+              .pivot_table(index='attack', columns='auth_mode', values='accepted', aggfunc='mean')
+              .reindex(['honest'] + ATTACKS))
+-print('Acceptance rate (attacked runs):'); display(detection.round(3))
++# v2: number of submissions behind each rate (pooled over SEEDS)
++detection_n = (sub_df[sub_df.attack_prob > 0]
++               .pivot_table(index='attack', columns='auth_mode', values='accepted', aggfunc='size')
++               .reindex(['honest'] + ATTACKS))
++print(f'Acceptance rate (attacked runs, pooled over seeds {SEEDS}):'); display(detection.round(3))
++print('n submissions:'); display(detection_n)
+ display(sub_df[(sub_df.auth_mode == 'proposed') & (sub_df.attack_prob > 0)]
+         .groupby(['attack', 'reason']).size().rename('count').to_frame())
+ 
+ # Overhead: clean runs only
+ clean_sub = sub_df[sub_df.attack_prob == 0]
+ clean_agg = agg_df[agg_df.attack_prob == 0]
+-overhead = clean_sub.groupby(['scheme', 'auth_mode']).agg(
++# v2: per-seed statistics first, then mean ± std across seeds
++per_seed = clean_sub.groupby(['scheme', 'auth_mode', 'seed']).agg(
+     digest_ms=('digest_ms', 'median'), sign_ms=('sign_ms', 'median'),
+     verify_ms=('verify_ms', 'median'), sig_B=('sig_B', 'max')).join(
+-    clean_agg.groupby(['scheme', 'auth_mode']).agg(
+-        block_KB=('block_bytes', lambda x: x.mean() / 1024), pow_s=('pow_s', 'mean'),
++    clean_agg.groupby(['scheme', 'auth_mode', 'seed']).agg(
++        block_KB=('block_bytes', lambda x: x.mean() / 1024),
++        expected_pow_s=('expected_pow_s', 'mean'),        # v2: expectation instead of one random draw
+         round_s=('cost_time', 'mean'), final_acc=('acc', 'last'),
+         genesis_KB=('genesis_bytes', lambda x: x.max() / 1024)))
++overhead = per_seed.groupby(['scheme', 'auth_mode']).agg(['mean', 'std'])
+ print(f'Overhead (clean runs, POW_MODE={POW_MODE}):'); display(overhead.round(3))
+ detection.to_csv(os.path.join(RESULTS_DIR, 'detection.csv'))
+-overhead.to_csv(os.path.join(RESULTS_DIR, 'overhead.csv'))+overhead.to_csv(os.path.join(RESULTS_DIR, 'overhead.csv'))
++detection_n.to_csv(os.path.join(RESULTS_DIR, 'detection_n.csv'))
++
++try:                                                   # v2: plots are optional
++    import matplotlib.pyplot as plt
++except ImportError:
++    plt = None
++    print('matplotlib not installed: tables only')
++
++# v2 Exp B: TAU trade-off (late honest acceptance vs. replay acceptance vs. cache size)
++if RUN_EXP_B:
++    b = subB.groupby(['tau', 'seed']).apply(lambda d: pd.Series({
++        'honest_late_accept': d.loc[d.attack == 'honest_late', 'accepted'].mean(),
++        'honest_ontime_accept': d.loc[d.attack == 'honest', 'accepted'].mean(),
++        'replay_accept': d.loc[d.attack.isin(['replay', 'replay_relabel']), 'accepted'].mean(),
++        'n_late': (d.attack == 'honest_late').sum()}))
++    b = b.join(aggB.groupby(['tau', 'seed']).agg(replay_cache_max=('replay_cache_max', 'max'),
++                                                 final_acc=('acc', 'last')))
++    expB = b.groupby('tau').agg(['mean', 'std'])
++    print('Exp B: staleness window'); display(expB.round(3))
++    expB.to_csv(os.path.join(RESULTS_DIR, 'expB_tau.csv'))
++    if plt:
++        m = b.groupby('tau').mean()
++        fig, ax = plt.subplots(figsize=(4, 3))
++        ax.plot(m.index, m.honest_late_accept, 'o-', label='late honest accepted')
++        ax.plot(m.index, m.replay_accept, 's--', label='replay accepted')
++        ax.set_xlabel('staleness window τ'); ax.set_ylabel('acceptance rate'); ax.set_ylim(-0.05, 1.05)
++        ax2 = ax.twinx(); ax2.plot(m.index, m.replay_cache_max, 'd:', color='gray', label='replay cache size')
++        ax2.set_ylabel('replay cache (entries)')
++        # v2: one legend for both axes, placed in the empty upper-left area
++        h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
++        ax.legend(h1 + h2, l1 + l2, loc='upper left', fontsize=7, frameon=False); fig.tight_layout()
++        fig.savefig(os.path.join(RESULTS_DIR, 'expB_tau.png'), dpi=200); plt.show()
++
++# v2 Exp C: accuracy under attack
++if RUN_EXP_C:
++    c = aggC.groupby(['auth_mode', 'attack_prob', 'seed']).acc.last().unstack('seed')
++    expC = pd.DataFrame({'acc_mean': c.mean(axis=1), 'acc_std': c.std(axis=1)})
++    mal = subC[~subC.attack.isin(['honest', 'honest_late'])]
++    expC = expC.join(mal.groupby(['auth_mode', 'attack_prob']).accepted.mean().rename('malicious_accept'))
++    print('Exp C: final accuracy vs. attack probability'); display(expC.round(4))
++    expC.to_csv(os.path.join(RESULTS_DIR, 'expC_accuracy.csv'))
++    if plt:
++        fig, ax = plt.subplots(figsize=(4, 3))
++        for mode, d in expC.reset_index().groupby('auth_mode'):
++            ax.errorbar(d.attack_prob, d.acc_mean, yerr=d.acc_std, marker='o', capsize=3, label=mode)
++        ax.set_xlabel('attack probability'); ax.set_ylabel('final test accuracy'); ax.legend(fontsize=8)
++        fig.tight_layout(); fig.savefig(os.path.join(RESULTS_DIR, 'expC_accuracy.png'), dpi=200); plt.show()--- a/bflmec_pq/README.md
++++ b/bflmec_pq/README.md
+@@ -18,6 +18,13 @@
+ | `bench_overhead.py` | Sizes, keygen/sign/verify time, digest vs `str()` time, block size and expected PoW time (3 PoW modes), EVM gas. |
+ | `contracts/UpdateLedger.vy` | Minimal Vyper contract used only to measure gas: register a PQ public key; anchor `(client, round) → digest` with the signature in the event log or in storage. |
+ | `tests/test_pq_auth.py` | Unit and regression tests. |
++| `tests/smoke_notebook_v2.py` | v2: runs the notebook with a reduced CPU configuration and checks 15 invariants (e.g. impersonation fails on the signature, late honest update accepted iff delay ≤ τ, no replay accepted). Needs `nbclient ipykernel`. |
++
++## v2 notebook outputs (`results_pqctx_v2/`)
++`expA_*` detection and overhead over `SEEDS`; `expB_tau.csv/.png` staleness-window trade-off;
++`expC_accuracy.csv/.png` accuracy vs. attack probability; `detection_n.csv` sample counts.
++Only updates submitted in an aggregation round enter FedAvg (unchanged from the original notebook),
++so attacks in other rounds are counted in the detection tables but do not affect accuracy.
+ 
+ ## Reading the numbers
+ * **Gas** is the cost *if* the ledger were an Ethereum-compatible chain (local py-evm, Prague rules, which include

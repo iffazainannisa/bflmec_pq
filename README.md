@@ -18,6 +18,13 @@ jupyter notebook FAIR-BFL+_PQctx.ipynb                     # full FL experiment 
 | `bench_overhead.py` | Sizes, keygen/sign/verify time, digest vs `str()` time, block size and expected PoW time (3 PoW modes), EVM gas. |
 | `contracts/UpdateLedger.vy` | Minimal Vyper contract used only to measure gas: register a PQ public key; anchor `(client, round) → digest` with the signature in the event log or in storage. |
 | `tests/test_pq_auth.py` | Unit and regression tests. |
+| `tests/smoke_notebook_v2.py` | v2: runs the notebook with a reduced CPU configuration and checks 15 invariants (e.g. impersonation fails on the signature, late honest update accepted iff delay ≤ τ, no replay accepted). Needs `nbclient ipykernel`. |
+
+## v2 notebook outputs (`results_pqctx_v2/`)
+`expA_*` detection and overhead over `SEEDS`; `expB_tau.csv/.png` staleness-window trade-off;
+`expC_accuracy.csv/.png` accuracy vs. attack probability; `detection_n.csv` sample counts.
+Only updates submitted in an aggregation round enter FedAvg (unchanged from the original notebook),
+so attacks in other rounds are counted in the detection tables but do not affect accuracy.
 
 ## Reading the numbers
 * **Gas** is the cost *if* the ledger were an Ethereum-compatible chain (local py-evm, Prague rules, which include
