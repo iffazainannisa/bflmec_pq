@@ -63,3 +63,10 @@ Model: register (one-time, n_clients x register) + accepted x admit + duplicate-
 (only if duplicates reach the chain) + sum over FedAvg of (base + per_id x n_included).
 Signatures are verified off-chain by the gateway; the contract stores the dedup key and logs the envelope.
 `gas_run_digest` is the cheaper variant that anchors only the digest (signature kept off-chain).
+
+### v4b additions
+- `registerCompact(client, pk)`: stores only `keccak256(pk)` and emits the key in `KeyRegistered`
+  (column `gas_register_pk_compact`). Verifiers read the key from the log and check its hash.
+- `estimate_v4_gas.py` now also reports `gas_run_offchain_dedup` (duplicates rejected by the durable
+  gateway store, never sent on-chain), `n_wasted_dup_admits` and `gas_per_unique_included`.
+  `gas_run_sig` remains the upper bound where duplicates are sent and reverted on-chain.

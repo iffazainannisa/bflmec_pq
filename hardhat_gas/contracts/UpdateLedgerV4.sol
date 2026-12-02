@@ -31,6 +31,17 @@ contract UpdateLedgerV4 {
         pubKeys[client] = pk;
     }
 
+    // V4b: compact enrolment. Store only keccak256(pk) (one slot) and put the full key in the event log,
+    // so verifiers fetch the key from the log and check it against the stored hash.
+    event KeyRegistered(bytes32 indexed client, bytes pk);
+    mapping(bytes32 => bytes32) public pubKeyHash;                     // client -> keccak256(PQ public key)
+
+    function registerCompact(bytes32 client, bytes calldata pk) external {
+        if (pubKeyHash[client] != bytes32(0)) revert AlreadyRegistered();
+        pubKeyHash[client] = keccak256(pk);
+        emit KeyRegistered(client, pk);
+    }
+
     /// One admission per (job, client, version); the signature is kept in the event log.
     /// Pass an empty `sig` to anchor only the digest (signature stored off-chain).
     function admit(

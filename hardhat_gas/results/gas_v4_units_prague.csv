@@ -1,6 +1,6 @@
-scheme,pk_B,sig_B,hardfork,gas_register_pk,gas_admit_sig_in_log,gas_admit_duplicate_revert,gas_admit_digest_only,gas_admit_digest_only_duplicate_revert
-ML-DSA-44,1312,2420,prague,975713,123590,123590,50451,27300
-ML-DSA-65,1952,3309,prague,1429629,159100,159100,50427,27240
-ML-DSA-87,2592,4627,prague,1883533,211520,211520,50451,27300
-SLH-DSA-SHA2-128f,32,17088,prague,67929,708690,708690,50439,27270
-ECDSA secp256k1 (reference),33,65,prague,90213,52414,30240,50439,27270
+scheme,pk_B,sig_B,hardfork,gas_register_pk,gas_register_pk_compact,gas_admit_sig_in_log,gas_admit_duplicate_revert,gas_admit_digest_only,gas_admit_digest_only_duplicate_revert
+ML-DSA-44,1312,2420,prague,975736,78624,123560,123560,50469,27270
+ML-DSA-65,1952,3309,prague,1429652,100920,159070,159070,50457,27240
+ML-DSA-87,2592,4627,prague,1883556,126430,211490,211490,50457,27240
+SLH-DSA-SHA2-128f,32,17088,prague,67952,47396,708660,708660,50469,27270
+ECDSA secp256k1 (reference),33,65,prague,90236,47807,52420,30180,50469,27270

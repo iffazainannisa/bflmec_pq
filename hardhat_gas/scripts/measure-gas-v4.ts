@@ -76,6 +76,8 @@ for (const f of fixtures) {
   if (f.scheme.startsWith("no_signature")) continue;
   const client = r32();
   const gReg = await gasOk(await ledger.write.register([client, hex(f.pk)]));
+  // V4b: compact enrolment (hash in storage, key in log) for a fresh client id.
+  const gRegCompact = await gasOk(await ledger.write.registerCompact([r32(), hex(f.pk)]));
   const v = version++;
   const args = [job, client, v, r32(), r32(), hex(f.sig)];
   const gAdmit = await gasOk(await ledger.write.admit(args));
@@ -91,7 +93,7 @@ for (const f of fixtures) {
   if (dupR2.status !== "reverted") throw new Error("digest-only duplicate did not revert");
   units.push({
     scheme: f.scheme, pk_B: f.pk.length / 2, sig_B: f.sig.length / 2, hardfork: fork,
-    gas_register_pk: gReg, gas_admit_sig_in_log: gAdmit,
+    gas_register_pk: gReg, gas_register_pk_compact: gRegCompact, gas_admit_sig_in_log: gAdmit,
     gas_admit_duplicate_revert: Number(dupR.gasUsed), gas_admit_digest_only: gDigestOnly,
     gas_admit_digest_only_duplicate_revert: Number(dupR2.gasUsed),
   });
