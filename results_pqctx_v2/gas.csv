@@ -1,0 +1,7 @@
+scheme,pk_B,sig_B,evm_fork,gas_register_pk,gas_anchor_sig_in_log,gas_anchor_sig_in_storage,sig_calldata_gas_eip2028
+ML-DSA-44,1312,2420,PragueVM,974046,121920,1790697,38300
+ML-DSA-65,1952,3309,PragueVM,1427519,158000,2425663,52692
+ML-DSA-87,2592,4627,PragueVM,1880944,209760,3355042,73420
+SLH-DSA-SHA2-128f,32,17088,PragueVM,67095,707770,12175798,272688
+no_signature (hash only),0,0,PragueVM,0,50523,48113,0
+ECDSA secp256k1 (reference),33,65,PragueVM,89409,52504,135675,1040

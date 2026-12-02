@@ -1,0 +1,6 @@
+attack,hash_only,legacy,proposed
+honest,832,832,832
+tamper,68,68,68
+impersonation,60,60,60
+replay,77,77,77
+replay_relabel,68,68,68

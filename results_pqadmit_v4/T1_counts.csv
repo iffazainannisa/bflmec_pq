@@ -1,0 +1,13 @@
+kind,none/local,digest_only/local,meta_dup/local,meta_base/local,meta_base/shared_mem,meta_base/sqlite,meta_base/ledger
+honest,1228,1228,1228,1228,1228,1228,1228
+honest_late,330,330,330,330,330,330,330
+multi_copy,350,350,350,350,350,350,350
+retry,120,120,120,120,120,120,120
+tamper,82,82,82,82,82,82,82
+impersonation,76,76,76,76,76,76,76
+replay_dup,70,70,70,70,70,70,70
+replay_old,60,58,56,56,50,50,50
+relabel,50,50,50,50,50,50,50
+cross_job,84,84,84,84,84,84,84
+fork,74,74,74,74,74,74,74
+replay_in_window,4,6,8,8,14,14,14
