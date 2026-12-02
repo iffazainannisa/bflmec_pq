@@ -1,7 +1,0 @@
-,,mean,mean,mean,mean,mean,mean,mean,std,std,std,std,std,std,std,count,count,count,count,count,count,count
-method,,digest_only/local,meta_base/ledger,meta_base/local,meta_base/shared_mem,meta_base/sqlite,meta_dup/local,none/local,digest_only/local,meta_base/ledger,meta_base/local,meta_base/shared_mem,meta_base/sqlite,meta_dup/local,none/local,digest_only/local,meta_base/ledger,meta_base/local,meta_base/shared_mem,meta_base/sqlite,meta_dup/local,none/local
-iid,attack_prob,,,,,,,,,,,,,,,,,,,,,
-0,0.0,0.101,0.101,0.101,0.101,0.101,0.101,0.101,,,,,,,,1,1,1,1,1,1,1
-0,0.6,0.102,0.1158,0.1247,0.1197,0.1158,0.1127,0.1009,,,,,,,,1,1,1,1,1,1,1
-1,0.0,0.1295,0.1324,0.1295,0.1267,0.1324,0.1295,0.1295,,,,,,,,1,1,1,1,1,1,1
-1,0.6,0.132,0.1274,0.1342,0.1163,0.1274,0.1295,0.1254,,,,,,,,1,1,1,1,1,1,1
