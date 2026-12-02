@@ -1,0 +1,28 @@
+--- baseline_bflmec_pq/README.md	2026-12-02 17:20:05.927890584 +0900
++++ bflmec_pq/README.md	2026-12-02 17:29:26.311389535 +0900
+@@ -47,3 +47,25 @@
+ ## Assumptions
+ * One accepted update per client per global round (replay cache key = `(client, round)`).
+ * Key enrollment is trusted (genesis block); key revocation/rotation is out of scope.
++
++## v4: replay-safe admission across gateways (`admission.py`, `async_sim.py`, `FAIR-BFL+_PQadmit.ipynb`)
++Question: is a signed update **fresh, eligible and counted at most once** when it arrives late, reaches two
++gateways, or is retried after a verifier restart?
++
++* `admission.py` — envelope `(job, client, version, base-model hash, digest, signature)`; policies
++  `none`, `digest_only` (PQS-BFL-style signing ablation), `meta_dup` (+job/client/version, window τ, one update per
++  (job, client, version)), `meta_base` (+base-model hash); stores `local` (per-gateway memory), `shared_mem`,
++  `sqlite` (shared, durable: atomic `UNIQUE` insert, idempotent `claim_ready` under `BEGIN IMMEDIATE`),
++  `ledger` (mempool + PoW block = finality; mined state survives restart).
++* `async_sim.py` — buffered asynchronous FedAvg (aggregate when ≥ K admitted updates are ready; nothing admitted is
++  discarded), two gateways, method-independent arrival traces with heterogeneous delays, multi-gateway copies,
++  restarts + retries, and attacks (tamper, impersonation, replay_dup, replay_old, relabel, cross_job, fork).
++  Every aggregation block lists exactly the included update IDs.
++* `tests/test_admission.py` — 23 tests incl. two-process concurrency (SQLite admits once, per-process memory twice),
++  two aggregators claiming concurrently (no row twice), restart semantics, ledger tamper detection, full scenario matrix.
++* `tests/smoke_notebook_v4.py` — reduced notebook run + invariants.
++
++Assumptions: payloads of admitted updates are kept in memory by every store (for the durable stores this stands for
++durable payload storage such as disk or IPFS); one accepted update per client per model version; key enrollment is
++trusted; signatures are verified off-chain. Authentication does not prove correct local training or stop poisoning
++by an enrolled client.

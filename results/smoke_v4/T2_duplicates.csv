@@ -1,0 +1,10 @@
+,duplicate_admissions,duplicate_admissions,duplicate_inclusions,duplicate_inclusions,malicious_included,malicious_included,lost_on_restart,lost_on_restart,late_included_rate,late_included_rate,honest_included_rate,honest_included_rate,honest_policy_rejections,honest_policy_rejections
+,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std,mean,std
+method,,,,,,,,,,,,,,
+none/local,60.0,0.0,60.0,0.0,34.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0
+digest_only/local,60.0,0.0,60.0,0.0,26.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0
+meta_dup/local,39.0,0.0,39.0,0.0,7.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0
+meta_base/local,39.0,0.0,39.0,0.0,2.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0
+meta_base/shared_mem,18.0,0.0,13.0,0.0,4.0,0.0,8.0,0.0,1.0,0.0,0.8620689655172413,0.0,0.0,0.0
+meta_base/sqlite,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0
+meta_base/ledger,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0
