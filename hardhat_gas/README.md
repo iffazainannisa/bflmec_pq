@@ -41,3 +41,25 @@ All values are `gasUsed` from transaction receipts and include the 21 000 base c
 * Solidity and Vyper compile to different bytecode, so gas differs slightly (≈0.1–0.3 %) from py-evm.
 * Osaka adds EIP-7825 (max 2^24 ≈ 16.8 M gas per transaction); the largest call here
   (SLH-DSA signature in storage, ≈12.2 M) still fits.
+
+## v4: gas for replay-safe admission (FAIR-BFL+_PQadmit.ipynb)
+
+New files: `contracts/UpdateLedgerV4.sol`, `scripts/measure-gas-v4.ts`, `scripts/measure-gas-v4-osaka.ts`,
+`scripts/estimate_v4_gas.py`. Existing contracts/scripts are unchanged.
+
+1. Measure unit gas (once):
+   ```bash
+   npm run gas:v4            # Prague  -> results/gas_v4_units_prague.csv, results/gas_v4_aggregation_prague.csv
+   npm run gas:v4:osaka      # optional, Osaka
+   # if the solc download is blocked: USE_SOLCJS=1 npx hardhat run --no-compile scripts/measure-gas-v4.ts
+   ```
+2. Combine with the notebook's event counts:
+   ```bash
+   python scripts/estimate_v4_gas.py ../results_pqadmit_v4 --scheme ML-DSA-65 --fork prague
+   ```
+   Writes `gas_v4_per_run_<scheme>_<fork>.csv` and `gas_v4_summary_<scheme>_<fork>.csv` into the results folder.
+
+Model: register (one-time, n_clients x register) + accepted x admit + duplicate-rejected x revert
+(only if duplicates reach the chain) + sum over FedAvg of (base + per_id x n_included).
+Signatures are verified off-chain by the gateway; the contract stores the dedup key and logs the envelope.
+`gas_run_digest` is the cheaper variant that anchors only the digest (signature kept off-chain).

@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "gas": "hardhat run scripts/measure-gas.ts",
-    "gas:osaka": "hardhat run scripts/measure-gas-osaka.ts"
+    "gas:osaka": "hardhat run scripts/measure-gas-osaka.ts",
+    "gas:v4": "hardhat run scripts/measure-gas-v4.ts",
+    "gas:v4:osaka": "hardhat run scripts/measure-gas-v4-osaka.ts"
   },
   "keywords": [],
   "author": "",
