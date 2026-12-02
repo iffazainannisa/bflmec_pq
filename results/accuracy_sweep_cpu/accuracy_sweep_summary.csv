@@ -1,8 +1,0 @@
-rounds,internal,accumulate,n_fedavg,updates_per_fedavg,final_acc,best_acc,wall_s_cpu
-10,15,False,3,10,0.5988,0.5988,50
-30,15,False,10,10,0.8802,0.8802,123
-10,15,True,3,30,0.6293,0.6293,40
-30,15,True,10,30,0.8812,0.8812,123
-10,10,False,10,10,0.8799,0.8799,53
-30,10,False,30,10,0.9444,0.9444,159
-50,10,False,50,10,0.9638,0.9638,267

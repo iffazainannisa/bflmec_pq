@@ -1,6 +1,0 @@
-attack,hash_only,legacy,proposed
-honest,102,102,102
-tamper,18,18,18
-impersonation,16,16,16
-replay,15,15,15
-replay_relabel,14,14,14
